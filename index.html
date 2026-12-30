@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e7a5f">
+<meta name="description" content="امسح باركود المنتج وسجّل تاريخ انتهاء الصلاحية، وتنبيه قبل الانتهاء بيومين.">
+<title>صلاحيات الباركود</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script>
+try{var __s=JSON.parse(localStorage.getItem("barcodeApp.session")||"null");
+document.documentElement.classList.add(__s&&__s.refresh_token?"logged-in":"logged-out");}
+catch(e){document.documentElement.classList.add("logged-out");}
+</script>
+</head>
+<body>
+
+<div id="installBar" class="install-bar" hidden>
+  <span id="installHint">ثبّت التطبيق على موبايلك عشان يفتح بسرعة.</span>
+  <button id="installBtn" class="btn primary">تثبيت التطبيق</button>
+  <button id="installClose" class="btn ghost" aria-label="إغلاق">✕</button>
+</div>
+
+<!-- شاشة الدخول -->
+<section id="authScreen" class="auth-screen">
+  <div class="auth-card">
+    <img class="auth-logo" src="icon.svg" alt="">
+    <h1>صلاحيات الباركود</h1>
+    <p id="authHint" class="muted">ادخل برقم موبايلك والباسورد بتاعك، وأصنافك هتلاقيها محفوظة.</p>
+    <form id="authForm">
+      <label for="phoneInput">رقم الموبايل</label>
+      <input id="phoneInput" type="tel" inputmode="tel" autocomplete="username" dir="ltr"
+             placeholder="01xxxxxxxxx" required>
+      <label for="passwordInput">الباسورد</label>
+      <input id="passwordInput" type="password" autocomplete="current-password"
+             minlength="6" placeholder="••••••••" required>
+      <div id="passwordConfirmWrap" hidden>
+        <label for="passwordConfirm">اكتب الباسورد تاني</label>
+        <input id="passwordConfirm" type="password" autocomplete="new-password"
+               minlength="6" placeholder="••••••••">
+      </div>
+      <p id="authError" class="error" role="alert"></p>
+      <button type="submit" class="btn primary big" id="authSubmit">دخول</button>
+      <button type="button" class="btn big" id="authToggle">أول مرة؟ اعمل حساب</button>
+    </form>
+    <p class="muted small">أول مرة اعمل حساب برقمك وباسورد من اختيارك (6 حروف على الأقل)، وبعد كده ادخل بيهم من أي موبايل وبياناتك هتكون موجودة.</p>
+  </div>
+</section>
+
+<!-- التطبيق -->
+<div id="app" hidden>
+  <header class="topbar">
+    <div class="brand"><img class="brand-logo" src="icon.svg" alt=""> صلاحيات الباركود</div>
+    <span id="syncStatus" class="sync-status" role="status">…</span>
+    <button id="logoutBtn" class="btn ghost">خروج</button>
+  </header>
+
+  <main>
+    <button id="scanBtn" class="scan-btn">📷 امسح الباركود</button>
+    <button id="manualBtn" class="link-btn">أو اكتب الباركود بإيدك</button>
+
+    <div id="alertBox" class="alert-box" hidden></div>
+
+    <div class="search-row">
+      <input id="searchInput" type="search" placeholder="دوّر باسم الصنف أو الباركود…">
+    </div>
+
+    <div id="itemsList" class="items"></div>
+    <p id="emptyMsg" class="muted center" hidden>لسه مفيش أصناف. دوس «امسح الباركود» وسجّل أول صنف.</p>
+  </main>
+</div>
+
+<!-- كاميرا المسح -->
+<div id="scanOverlay" class="overlay" hidden>
+  <div class="overlay-card">
+    <h2>وجّه الكاميرا على الباركود</h2>
+    <video id="scanVideo" playsinline muted></video>
+    <p id="scanMsg" class="muted">بيفتح الكاميرا…</p>
+    <button id="scanCancel" class="btn big">إلغاء</button>
+  </div>
+</div>
+
+<!-- إضافة / تعديل صنف -->
+<div id="itemOverlay" class="overlay" hidden>
+  <div class="overlay-card">
+    <h2 id="itemTitle">صنف جديد</h2>
+    <p class="muted small">الباركود: <span id="itemBarcode" dir="ltr"></span></p>
+    <label for="itemName">اسم الصنف</label>
+    <input id="itemName" type="text" placeholder="مثال: لبن جهينة لتر">
+    <label for="itemExpiry">هينتهي إمتى؟</label>
+    <input id="itemExpiry" type="date">
+    <div class="quick-row">
+      <button type="button" class="chip" data-days="1">بكرة</button>
+      <button type="button" class="chip" data-days="7">بعد أسبوع</button>
+      <button type="button" class="chip" data-days="30">بعد شهر</button>
+      <button type="button" class="chip" id="ocrBtn">📷 صوّر العبوة</button>
+      <input id="ocrFile" type="file" accept="image/*" capture="environment" hidden>
+    </div>
+    <p id="ocrMsg" class="muted small"></p>
+    <label>الكمية</label>
+    <div class="qty-row">
+      <button type="button" class="qty-btn" id="qtyMinus">−</button>
+      <span id="qtyVal">1</span>
+      <button type="button" class="qty-btn" id="qtyPlus">+</button>
+    </div>
+    <p id="itemError" class="error" role="alert"></p>
+    <button id="saveNextBtn" class="btn primary big">حفظ ومسح اللي بعده</button>
+    <button id="saveBtn" class="btn big">حفظ وخلاص</button>
+    <button id="itemCancel" class="link-btn">إلغاء</button>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
