@@ -1,5 +1,6 @@
 "use strict";
 /* صلاحيات الباركود — تطبيق مستقل: دخول برقم وباسورد، بيانات كل مستخدم لوحده على Supabase */
+const APP_VERSION = 5;
 const SUPABASE_URL = "https://xaimobycfzzhowyxghsf.supabase.co";
 const SUPABASE_KEY = "sb_publishable_M5wLODBQv0DFAvTIL3Ftrg_KH5P9MYr";
 const TABLE = "barcode_data";
@@ -601,12 +602,36 @@ function setupInstall(){
   }
 }
 
+/* ---------- التحديث الإجباري: نسخة جديدة = تحديث وإعادة تحميل مرة واحدة لوحده ---------- */
+function setupAutoUpdate(){
+  if(!("serviceWorker" in navigator))return;
+  let reloading=false;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{
+    if(reloading)return;
+    /* أول تثبيت خالص ما يعيدش التحميل، التحديث بس */
+    try{
+      if(sessionStorage.getItem("barcodeApp.swSeen")==="1"){
+        reloading=true;
+        toast("وصل تحديث جديد، بيحدّث البرنامج…");
+        setTimeout(()=>location.reload(),600);
+      }else sessionStorage.setItem("barcodeApp.swSeen","1");
+    }catch(e){reloading=true;location.reload();}
+  });
+  window.addEventListener("load",async()=>{
+    try{
+      const reg=await navigator.serviceWorker.register("sw.js",{updateViaCache:"none"});
+      reg.update().catch(()=>{});
+      document.addEventListener("visibilitychange",()=>{
+        if(document.visibilityState==="visible")reg.update().catch(()=>{});
+      });
+      setInterval(()=>reg.update().catch(()=>{}),15*60*1000);
+    }catch(e){}
+  });
+}
+
 /* ---------- البداية ---------- */
 document.addEventListener("DOMContentLoaded",()=>{
-  setupAuth();setupItemForm();setupScan();setupInstall();
-  if("serviceWorker" in navigator){
-    window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
-  }
+  setupAuth();setupItemForm();setupScan();setupInstall();setupAutoUpdate();
   if(session&&session.refresh_token)enterApp();
   else showAuthScreen();
 });

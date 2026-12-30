@@ -1,9 +1,15 @@
-/* Service Worker: تشغيل البرنامج من غير إنترنت بعد أول فتح */
-const CACHE = "barcode-expiry-v4"; /* products.json بيتحمّل كسول وبيتخزن هنا من أول تحميل */
-const FILES = ["./", "./index.html", "./style.css", "./app.js", "./manifest.webmanifest", "./icon.svg"];
+/* Service Worker إصدار 5: تحديث إجباري — الشبكة أولًا من غير كاش HTTP، والكاش للشغل من غير نت بس */
+const CACHE = "barcode-expiry-v5";
+const FILES = ["./", "./index.html", "./style.css?v=5", "./app.js?v=5", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches.open(CACHE)
+      .then((cache) => Promise.all(FILES.map((f) =>
+        fetch(f, { cache: "no-cache" }).then((res) => { if (res && res.ok) return cache.put(f, res); }).catch(() => {})
+      )))
+      .then(() => self.skipWaiting())
+  );
 });
 self.addEventListener("activate", (event) => {
   event.waitUntil(
@@ -14,9 +20,21 @@ self.addEventListener("activate", (event) => {
 });
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
-  if (new URL(event.request.url).origin !== self.location.origin) return; /* Supabase وCDN ما يتخزنوش */
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return; /* Supabase وقواعد الباركود ما يتخزنوش */
+  /* قاعدة المنتجات كبيرة: من الكاش الأول، وتتحدث مع كل إصدار جديد */
+  if (url.pathname.endsWith("products.json")) {
+    event.respondWith(
+      caches.match(event.request).then((hit) => hit || fetch(event.request).then((res) => {
+        if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(event.request, copy)); }
+        return res;
+      }))
+    );
+    return;
+  }
+  /* باقي الملفات: الشبكة أولًا متجاوزًا كاش المتصفح، عشان أي نسخة جديدة توصل فورًا */
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: "no-cache" })
       .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
@@ -24,6 +42,6 @@ self.addEventListener("fetch", (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(event.request, { ignoreSearch: true }))
   );
 });
