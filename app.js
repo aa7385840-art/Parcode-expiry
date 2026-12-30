@@ -325,6 +325,21 @@ const SEED_PRODUCTS={
   "6221007032700":"سيريلاك Nestlé",
   "6281007032261":"حليب مراعي كامل الدسم 1 لتر"
 };
+/* قاعدة باركود محلية كبيرة (products.json: منتجات مصر والدول العربية من Open Food Facts)
+   بتتحمّل بعد فتح الشاشة الأولى وبتتخزن في الكاش للشغل من غير نت */
+let LOCAL_PRODUCTS=null,localProductsPromise=null;
+function loadLocalProducts(){
+  if(LOCAL_PRODUCTS)return Promise.resolve(LOCAL_PRODUCTS);
+  if(!localProductsPromise){
+    localProductsPromise=fetch("products.json")
+      .then(r=>r.ok?r.json():{})
+      .then(d=>{LOCAL_PRODUCTS=(d&&typeof d==="object")?d:{};return LOCAL_PRODUCTS;})
+      .catch(()=>{LOCAL_PRODUCTS={};return LOCAL_PRODUCTS;});
+  }
+  return localProductsPromise;
+}
+if("requestIdleCallback" in window)requestIdleCallback(()=>loadLocalProducts(),{timeout:4000});
+else setTimeout(loadLocalProducts,1500);
 function barcodeVariants(code){
   const out=[code];
   if(/^0\d{12}$/.test(code))out.push(code.slice(1));      /* EAN-13 بصفر -> UPC-A */
@@ -363,6 +378,17 @@ async function lookupProductName(barcode){
   if(seed){
     if(!$("#itemName").value.trim())$("#itemName").value=seed;
     DB.products[barcode]=$("#itemName").value.trim()||seed;saveLocalOnly();
+    msg.textContent="لقينا الاسم من الباركود ✓ راجعه وعدّله لو عايز، واكتب التاريخ بإيدك.";
+    return;
+  }
+  /* القاعدة المحلية الكبيرة قبل أي بحث على النت */
+  msg.textContent="بدور على اسم المنتج…";
+  const local=await loadLocalProducts();
+  if(seq!==lookupSeq)return;
+  const localName=barcodeVariants(barcode).map(c=>local[c]).find(Boolean);
+  if(localName){
+    if(!$("#itemName").value.trim())$("#itemName").value=localName;
+    DB.products[barcode]=$("#itemName").value.trim()||localName;saveLocalOnly();
     msg.textContent="لقينا الاسم من الباركود ✓ راجعه وعدّله لو عايز، واكتب التاريخ بإيدك.";
     return;
   }

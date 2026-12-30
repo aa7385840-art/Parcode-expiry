@@ -1,5 +1,5 @@
 /* Service Worker: تشغيل البرنامج من غير إنترنت بعد أول فتح */
-const CACHE = "barcode-expiry-v3";
+const CACHE = "barcode-expiry-v4"; /* products.json بيتحمّل كسول وبيتخزن هنا من أول تحميل */
 const FILES = ["./", "./index.html", "./style.css", "./app.js", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
