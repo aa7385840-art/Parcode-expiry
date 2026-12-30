@@ -15,11 +15,16 @@ function toast(msg){const t=$("#toast");t.textContent=msg;t.hidden=false;clearTi
 
 /* ---------- البيانات ---------- */
 function emptyData(){return {products:{},items:[]};}
+const STATUS_LABELS={expiry:"قرب ينتهي",spoil:"قرب يفسد",problem:"فيه مشكلة"};
 function normalizeData(d){
   const out=emptyData();
   if(d&&typeof d==="object"){
     if(d.products&&typeof d.products==="object")out.products=d.products;
-    if(Array.isArray(d.items))out.items=d.items.filter(i=>i&&i.expiry);
+    if(Array.isArray(d.items))out.items=d.items.filter(i=>i&&i.name).map(i=>({
+      id:i.id||uid(),barcode:i.barcode||"",name:i.name,expiry:i.expiry||"",
+      qty:Number(i.qty)||1,status:STATUS_LABELS[i.status]?i.status:"expiry",
+      note:i.note||"",removedAt:i.removedAt||null,createdAt:i.createdAt||null
+    }));
   }
   return out;
 }
@@ -31,6 +36,7 @@ function save(){saveLocalOnly();markDirty();scheduleSync();}
 function todayStr(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
 function addDaysStr(days){const d=new Date();d.setDate(d.getDate()+days);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
 function daysLeft(expiry){
+  if(!expiry)return null;
   const a=new Date(todayStr()+"T00:00:00"),b=new Date(expiry+"T00:00:00");
   return Math.round((b-a)/86400000);
 }
@@ -217,49 +223,132 @@ async function enterApp(){
 /* ---------- العرض ---------- */
 function itemState(it){
   const d=daysLeft(it.expiry);
+  if(it.status==="problem")return{cls:"expired",badge:"فيه مشكلة"+(it.note?": "+it.note:"")};
+  if(it.status==="spoil")return{cls:"expired",badge:"قرب يفسد"+(it.note?": "+it.note:"")};
+  if(d===null)return{cls:"ok",badge:STATUS_LABELS[it.status]||""};
   if(d<0)return{cls:"expired",badge:"منتهي من "+Math.abs(d)+(Math.abs(d)===1?" يوم":" أيام")};
   if(d===0)return{cls:"expired",badge:"بينتهي النهاردة!"};
   if(d<=2)return{cls:"soon",badge:"فاضل "+d+(d===1?" يوم":" يومين")+" بس"};
   return{cls:"ok",badge:"فاضل "+d+" يوم"};
 }
+/* الصنف يخرج النهاردة لو انتهى، أو فاضل يومين أو أقل، أو فيه مشكلة، أو قرب يفسد */
+function isTodayTask(it){
+  if(it.removedAt)return false;
+  if(it.status==="problem"||it.status==="spoil")return true;
+  const d=daysLeft(it.expiry);
+  return d!==null&&d<=2;
+}
+function taskReason(it){
+  const d=daysLeft(it.expiry);
+  if(it.status==="problem")return "فيه مشكلة"+(it.note?" — "+it.note:"");
+  if(it.status==="spoil")return "قرب يفسد"+(it.note?" — "+it.note:"");
+  if(d!==null&&d<0)return "منتهي من "+Math.abs(d)+(Math.abs(d)===1?" يوم":" أيام");
+  if(d===0)return "بينتهي النهاردة";
+  return "فاضل "+d+(d===1?" يوم":" يومين")+" على الانتهاء";
+}
+function markRemoved(it){
+  if(confirm("خرّجت «"+it.name+"» خلاص؟")){
+    it.removedAt=todayStr();save();render();toast("تمام، خرج ✓ "+it.name);
+  }
+}
 function render(){
   const q=($("#searchInput").value||"").trim();
-  const items=DB.items.slice().sort((a,b)=>a.expiry<b.expiry?-1:a.expiry>b.expiry?1:0)
+  const active=DB.items.filter(it=>!it.removedAt);
+  const removed=DB.items.filter(it=>it.removedAt)
+    .sort((a,b)=>a.removedAt<b.removedAt?1:-1);
+  /* مهام اليوم */
+  const tasks=active.filter(isTodayTask)
+    .sort((a,b)=>(a.expiry||"9999")<(b.expiry||"9999")?-1:1);
+  $("#todayList").innerHTML=tasks.length?tasks.map(it=>
+    '<div class="task"><div class="info">'
+    +'<div class="name">تخرج: '+esc(it.name)+'</div>'
+    +'<div class="meta">'+esc(taskReason(it))
+    +(it.expiry?' • بينتهي '+fmtDate(it.expiry):"")
+    +' • الكمية '+esc(it.qty)+'</div></div>'
+    +'<button class="btn primary out-btn" data-out="'+it.id+'">تم إخراجها ✓</button></div>'
+  ).join(""):'<p class="today-empty">مفيش حاجة تخرج النهاردة ✓</p>';
+  /* الأصناف المسجلة */
+  const items=active.slice()
+    .sort((a,b)=>(a.expiry||"9999")<(b.expiry||"9999")?-1:(a.expiry||"9999")>(b.expiry||"9999")?1:0)
     .filter(it=>!q||it.name.includes(q)||String(it.barcode||"").includes(q));
-  const soon=DB.items.filter(it=>{const d=daysLeft(it.expiry);return d>=0&&d<=2;});
-  const expired=DB.items.filter(it=>daysLeft(it.expiry)<0);
-  const box=$("#alertBox");
-  if(expired.length||soon.length){
-    box.hidden=false;
-    box.className="alert-box "+(expired.length?"bad":"warn");
-    let txt="";
-    if(soon.length)txt+="⚠️ "+soon.length+" صنف قرب ينتهي (يومين أو أقل): "+soon.map(i=>esc(i.name)).join("، ");
-    if(expired.length)txt+=(txt?"<br>":"")+"⛔ "+expired.length+" صنف منتهي: "+expired.map(i=>esc(i.name)).join("، ");
-    box.innerHTML=txt;
-  }else box.hidden=true;
-  $("#emptyMsg").hidden=DB.items.length>0;
+  $("#emptyMsg").hidden=active.length>0;
   $("#itemsList").innerHTML=items.map(it=>{
     const st=itemState(it);
     return '<div class="item '+st.cls+'"><div class="info">'
       +'<div class="name">'+esc(it.name)+'</div>'
-      +'<div class="meta">بينتهي '+fmtDate(it.expiry)+' • الكمية '+esc(it.qty)
-      +(it.barcode?' • <span dir="ltr">'+esc(it.barcode)+'</span>':"")+'</div>'
-      +'<span class="badge '+st.cls+'">'+st.badge+'</span></div>'
-      +'<div class="actions"><button class="icon-btn" data-edit="'+it.id+'">✏️ تعديل</button>'
+      +'<div class="meta">'+(it.expiry?'بينتهي '+fmtDate(it.expiry)+' • ':"")+'الكمية '+esc(it.qty)
+      +(it.barcode?' • <span dir="ltr">'+esc(it.barcode)+'</span>':"")
+      +(it.note&&it.status==="expiry"?' • '+esc(it.note):"")+'</div>'
+      +'<span class="badge '+st.cls+'">'+esc(st.badge)+'</span></div>'
+      +'<div class="actions"><button class="icon-btn out" data-out="'+it.id+'">تم إخراجها ✓</button>'
+      +'<button class="icon-btn" data-edit="'+it.id+'">✏️ تعديل</button>'
       +'<button class="icon-btn" data-del="'+it.id+'">🗑️ مسح</button></div></div>';
-  }).join("")||(DB.items.length?'<p class="muted center">مفيش صنف بالاسم ده.</p>':"");
+  }).join("")||(active.length?'<p class="muted center">مفيش صنف بالاسم ده.</p>':"");
+  /* اللي خرج */
+  $("#removedBox").hidden=!removed.length;
+  $("#removedList").innerHTML=removed.map(it=>
+    '<div class="item removed"><div class="info">'
+    +'<div class="name">'+esc(it.name)+'</div>'
+    +'<div class="meta">خرج يوم '+fmtDate(it.removedAt)+' • الكمية '+esc(it.qty)+'</div></div>'
+    +'<div class="actions"><button class="icon-btn" data-undo="'+it.id+'">رجّعها</button></div></div>'
+  ).join("");
+  document.querySelectorAll("[data-out]").forEach(b=>b.addEventListener("click",()=>{
+    const it=DB.items.find(i=>i.id===b.dataset.out);if(it)markRemoved(it);
+  }));
+  document.querySelectorAll("[data-undo]").forEach(b=>b.addEventListener("click",()=>{
+    const it=DB.items.find(i=>i.id===b.dataset.undo);
+    if(it){it.removedAt=null;save();render();toast("رجعت للقائمة");}
+  }));
   document.querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>openItemForm(null,b.dataset.edit)));
   document.querySelectorAll("[data-del]").forEach(b=>b.addEventListener("click",()=>{
     const it=DB.items.find(i=>i.id===b.dataset.del);
-    if(it&&confirm("تمسح «"+it.name+"»؟")){
+    if(it&&confirm("تمسح «"+it.name+"» نهائي؟")){
       DB.items=DB.items.filter(i=>i.id!==it.id);save();render();toast("اتمسح");
     }
   }));
 }
 
 /* ---------- نموذج الصنف ---------- */
-let formBarcode="",editingId=null,qty=1;
+let formBarcode="",editingId=null,qty=1,formStatus="expiry",lookupSeq=0;
 function setQty(v){qty=Math.max(1,Math.min(9999,v));$("#qtyVal").textContent=qty;}
+function setStatus(st){
+  formStatus=STATUS_LABELS[st]?st:"expiry";
+  document.querySelectorAll(".status-btn").forEach(b=>
+    b.classList.toggle("active",b.dataset.status===formStatus));
+}
+/* الباركود يجيب اسم المنتج من قاعدة بيانات مجانية (Open Food Facts) */
+async function lookupProductName(barcode){
+  const msg=$("#lookupMsg");
+  const seq=++lookupSeq;
+  if(!barcode||!/^\d{8,14}$/.test(barcode))return;
+  if(DB.products[barcode])return; /* معروف عند العسكري من قبل */
+  if(!navigator.onLine){msg.textContent="مفيش نت، اكتب اسم الصنف بإيدك.";return;}
+  msg.textContent="بيدوّر على اسم المنتج من الباركود…";
+  try{
+    const ctrl=new AbortController();
+    const timer=setTimeout(()=>ctrl.abort(),7000);
+    const res=await fetch("https://world.openfoodfacts.org/api/v2/product/"
+      +encodeURIComponent(barcode)+".json?fields=product_name,product_name_ar,brands",
+      {signal:ctrl.signal});
+    clearTimeout(timer);
+    const data=await res.json();
+    if(seq!==lookupSeq)return; /* النموذج اتغير */
+    const prod=data&&data.product;
+    let name=prod&&((prod.product_name_ar||"").trim()||(prod.product_name||"").trim());
+    if(name){
+      const brand=prod.brands?String(prod.brands).split(",")[0].trim():"";
+      if(brand&&!name.toLowerCase().includes(brand.toLowerCase()))name=name+" "+brand;
+      if(!$("#itemName").value.trim())$("#itemName").value=name;
+      DB.products[barcode]=$("#itemName").value.trim()||name;
+      saveLocalOnly();
+      msg.textContent="لقينا الاسم من الباركود ✓ راجعه وعدّله لو عايز، واكتب التاريخ بإيدك.";
+    }else{
+      msg.textContent="الباركود مش معروف في قاعدة البيانات، اكتب اسم الصنف بإيدك وهنحفظه للمرة الجاية.";
+    }
+  }catch(e){
+    if(seq===lookupSeq)msg.textContent="ما قدرناش نجيب الاسم، اكتبه بإيدك وهنحفظه للمرة الجاية.";
+  }
+}
 function openItemForm(barcode,editId){
   editingId=editId||null;
   const it=editId?DB.items.find(i=>i.id===editId):null;
@@ -267,25 +356,32 @@ function openItemForm(barcode,editId){
   $("#itemTitle").textContent=it?"تعديل صنف":"صنف جديد";
   $("#itemBarcode").textContent=formBarcode||"من غير باركود";
   $("#itemName").value=it?it.name:((formBarcode&&DB.products[formBarcode])||"");
-  $("#itemExpiry").value=it?it.expiry:"";
+  $("#itemNote").value=it?(it.note||""):"";
+  $("#itemExpiry").value=it?(it.expiry||""):"";
+  setStatus(it?it.status:"expiry");
   setQty(it?Number(it.qty)||1:1);
-  $("#itemError").textContent="";$("#ocrMsg").textContent="";
+  $("#itemError").textContent="";
+  $("#lookupMsg").textContent=(!it&&formBarcode&&DB.products[formBarcode])
+    ?"الاسم ده محفوظ عندك من قبل ✓ اكتب التاريخ بإيدك.":"";
   $("#saveNextBtn").hidden=!!it;
   $("#itemOverlay").hidden=false;
+  if(!it&&formBarcode&&!DB.products[formBarcode])lookupProductName(formBarcode);
   if(!$("#itemName").value)setTimeout(()=>$("#itemName").focus(),80);
 }
-function closeItemForm(){$("#itemOverlay").hidden=true;}
+function closeItemForm(){$("#itemOverlay").hidden=true;lookupSeq++;}
 function saveItem(next){
   const name=$("#itemName").value.trim();
   const expiry=$("#itemExpiry").value;
+  const note=$("#itemNote").value.trim();
   if(!name){$("#itemError").textContent="اكتب اسم الصنف.";return false;}
-  if(!expiry){$("#itemError").textContent="اختار تاريخ الانتهاء.";return false;}
+  if(!expiry&&formStatus!=="problem"){$("#itemError").textContent="اكتب تاريخ الانتهاء بإيدك.";return false;}
   if(formBarcode)DB.products[formBarcode]=name;
   if(editingId){
     const it=DB.items.find(i=>i.id===editingId);
-    if(it){it.name=name;it.expiry=expiry;it.qty=qty;}
+    if(it){it.name=name;it.expiry=expiry;it.qty=qty;it.status=formStatus;it.note=note;}
   }else{
-    DB.items.push({id:uid(),barcode:formBarcode,name:name,expiry:expiry,qty:qty,createdAt:new Date().toISOString()});
+    DB.items.push({id:uid(),barcode:formBarcode,name:name,expiry:expiry,qty:qty,
+      status:formStatus,note:note,removedAt:null,createdAt:new Date().toISOString()});
   }
   save();render();closeItemForm();
   toast("اتحفظ ✓ "+name);
@@ -295,6 +391,8 @@ function saveItem(next){
 function setupItemForm(){
   $("#qtyPlus").addEventListener("click",()=>setQty(qty+1));
   $("#qtyMinus").addEventListener("click",()=>setQty(qty-1));
+  document.querySelectorAll(".status-btn").forEach(b=>
+    b.addEventListener("click",()=>setStatus(b.dataset.status)));
   document.querySelectorAll(".chip[data-days]").forEach(c=>c.addEventListener("click",()=>{
     $("#itemExpiry").value=addDaysStr(Number(c.dataset.days));
   }));
@@ -306,53 +404,6 @@ function setupItemForm(){
     if(code&&code.trim())openItemForm(code.trim());
   });
   $("#searchInput").addEventListener("input",render);
-  $("#ocrBtn").addEventListener("click",()=>$("#ocrFile").click());
-  $("#ocrFile").addEventListener("change",async(e)=>{
-    const file=e.target.files&&e.target.files[0];
-    e.target.value="";
-    if(!file)return;
-    $("#ocrMsg").textContent="بيقرأ التاريخ من الصورة… استنى شوية.";
-    try{
-      const date=await ocrExpiryDate(file);
-      if(date){$("#itemExpiry").value=date;$("#ocrMsg").textContent="لقينا تاريخ "+fmtDate(date)+" — راجعه قبل الحفظ.";}
-      else $("#ocrMsg").textContent="ما قدرناش نقرأ التاريخ من الصورة، اكتبه بإيدك.";
-    }catch(err){$("#ocrMsg").textContent="قراءة الصورة ما اشتغلتش، اكتب التاريخ بإيدك.";}
-  });
-}
-/* OCR خفيف: Tesseract من CDN عند الحاجة بس، من غير وعد بنتيجة */
-let tesseractPromise=null;
-function loadTesseract(){
-  if(window.Tesseract)return Promise.resolve();
-  if(!tesseractPromise)tesseractPromise=new Promise((resolve,reject)=>{
-    const s=document.createElement("script");
-    s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
-    s.onload=resolve;s.onerror=reject;document.head.appendChild(s);
-  });
-  return tesseractPromise;
-}
-async function ocrExpiryDate(file){
-  await loadTesseract();
-  const {data}=await window.Tesseract.recognize(file,"eng");
-  const text=(data&&data.text)||"";
-  const dates=[];
-  const re=/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/g;let m;
-  while((m=re.exec(text))){
-    let d=+m[1],mo=+m[2],y=+m[3];
-    if(y<100)y+=2000;
-    if(mo>12&&d<=12){const t=d;d=mo;mo=t;}
-    if(d>=1&&d<=31&&mo>=1&&mo<=12&&y>=2024&&y<=2040)
-      dates.push(y+"-"+String(mo).padStart(2,"0")+"-"+String(d).padStart(2,"0"));
-  }
-  const re2=/(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})/g;
-  while((m=re2.exec(text))){
-    const y=+m[1],mo=+m[2],d=+m[3];
-    if(d>=1&&d<=31&&mo>=1&&mo<=12&&y>=2024&&y<=2040)
-      dates.push(y+"-"+String(mo).padStart(2,"0")+"-"+String(d).padStart(2,"0"));
-  }
-  if(!dates.length)return null;
-  dates.sort();
-  const future=dates.filter(d=>d>=todayStr());
-  return future.length?future[future.length-1]:dates[dates.length-1];
 }
 
 /* ---------- مسح الباركود بالكاميرا ---------- */

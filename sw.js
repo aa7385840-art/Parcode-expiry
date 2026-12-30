@@ -1,5 +1,5 @@
 /* Service Worker: تشغيل البرنامج من غير إنترنت بعد أول فتح */
-const CACHE = "barcode-expiry-v1";
+const CACHE = "barcode-expiry-v2";
 const FILES = ["./", "./index.html", "./style.css", "./app.js", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", (event) => {

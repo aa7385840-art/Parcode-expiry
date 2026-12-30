@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0e7a5f">
-<meta name="description" content="امسح باركود المنتج وسجّل تاريخ انتهاء الصلاحية، وتنبيه قبل الانتهاء بيومين.">
+<meta name="description" content="سجّل الأصناف اللي قربت تنتهي أو تفسد أو فيها مشكلة، ومهام اليوم تقولك إيه اللي يخرج قبل المعاد بيومين.">
 <title>صلاحيات الباركود</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
@@ -59,17 +59,26 @@ catch(e){document.documentElement.classList.add("logged-out");}
   </header>
 
   <main>
+    <section id="todayBox" class="today-box" aria-label="مهام اليوم">
+      <h2>📋 مهام اليوم — اللي يخرج النهاردة</h2>
+      <div id="todayList"></div>
+    </section>
+
     <button id="scanBtn" class="scan-btn">📷 امسح الباركود</button>
     <button id="manualBtn" class="link-btn">أو اكتب الباركود بإيدك</button>
-
-    <div id="alertBox" class="alert-box" hidden></div>
 
     <div class="search-row">
       <input id="searchInput" type="search" placeholder="دوّر باسم الصنف أو الباركود…">
     </div>
 
+    <h2 class="section-title">الأصناف المسجلة</h2>
     <div id="itemsList" class="items"></div>
-    <p id="emptyMsg" class="muted center" hidden>لسه مفيش أصناف. دوس «امسح الباركود» وسجّل أول صنف.</p>
+    <p id="emptyMsg" class="muted center" hidden>لسه مفيش أصناف. دوس «امسح الباركود» وسجّل أول صنف قرب ينتهي أو فيه مشكلة.</p>
+
+    <section id="removedBox" hidden>
+      <h2 class="section-title">اللي خرج</h2>
+      <div id="removedList" class="items"></div>
+    </section>
   </main>
 </div>
 
@@ -90,16 +99,22 @@ catch(e){document.documentElement.classList.add("logged-out");}
     <p class="muted small">الباركود: <span id="itemBarcode" dir="ltr"></span></p>
     <label for="itemName">اسم الصنف</label>
     <input id="itemName" type="text" placeholder="مثال: لبن جهينة لتر">
-    <label for="itemExpiry">هينتهي إمتى؟</label>
+    <p id="lookupMsg" class="muted small"></p>
+    <label>الحالة</label>
+    <div class="status-row" id="statusRow">
+      <button type="button" class="status-btn" data-status="expiry">قرب ينتهي</button>
+      <button type="button" class="status-btn" data-status="spoil">قرب يفسد</button>
+      <button type="button" class="status-btn" data-status="problem">فيه مشكلة</button>
+    </div>
+    <label for="itemNote">المشكلة إيه؟ (اختياري)</label>
+    <input id="itemNote" type="text" placeholder="مثال: العبوة مخبوطة / الريحة متغيرة">
+    <label for="itemExpiry">هينتهي إمتى؟ اكتب التاريخ بإيدك</label>
     <input id="itemExpiry" type="date">
     <div class="quick-row">
       <button type="button" class="chip" data-days="1">بكرة</button>
       <button type="button" class="chip" data-days="7">بعد أسبوع</button>
       <button type="button" class="chip" data-days="30">بعد شهر</button>
-      <button type="button" class="chip" id="ocrBtn">📷 صوّر العبوة</button>
-      <input id="ocrFile" type="file" accept="image/*" capture="environment" hidden>
     </div>
-    <p id="ocrMsg" class="muted small"></p>
     <label>الكمية</label>
     <div class="qty-row">
       <button type="button" class="qty-btn" id="qtyMinus">−</button>
