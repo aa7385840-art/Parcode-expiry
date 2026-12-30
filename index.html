@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 <script>
 try{var __s=JSON.parse(localStorage.getItem("barcodeApp.session")||"null");
 document.documentElement.classList.add(__s&&__s.refresh_token?"logged-in":"logged-out");}
@@ -47,7 +47,7 @@ catch(e){document.documentElement.classList.add("logged-out");}
       <button type="button" class="btn big" id="authToggle">أول مرة؟ اعمل حساب</button>
     </form>
     <p class="muted small">أول مرة اعمل حساب برقمك وباسورد من اختيارك (6 حروف على الأقل)، وبعد كده ادخل بيهم من أي موبايل وبياناتك هتكون موجودة.</p>
-    <p class="muted small center">إصدار 5</p>
+    <p class="muted small center">إصدار 6</p>
   </div>
 </section>
 
@@ -80,7 +80,7 @@ catch(e){document.documentElement.classList.add("logged-out");}
       <h2 class="section-title">اللي خرج</h2>
       <div id="removedList" class="items"></div>
     </section>
-    <p class="muted small center">إصدار 5</p>
+    <p class="muted small center">إصدار 6</p>
   </main>
 </div>
 
@@ -94,6 +94,17 @@ catch(e){document.documentElement.classList.add("logged-out");}
   </div>
 </div>
 
+<!-- كتابة الباركود يدوي: البحث يشتغل لوحده أول ما الأرقام تكمل -->
+<div id="manualOverlay" class="overlay" hidden>
+  <div class="overlay-card">
+    <h2>اكتب رقم الباركود</h2>
+    <p class="muted">اكتب الأرقام اللي تحت الباركود، وأول ما تكمل اسم الصنف هييجي لوحده من غير ما تدوس أي زرار.</p>
+    <input id="manualBarcode" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="622xxxxxxxxxx">
+    <p id="manualMsg" class="muted small"></p>
+    <button id="manualCancel" class="btn big">إلغاء</button>
+  </div>
+</div>
+
 <!-- إضافة / تعديل صنف -->
 <div id="itemOverlay" class="overlay" hidden>
   <div class="overlay-card">
@@ -101,7 +112,7 @@ catch(e){document.documentElement.classList.add("logged-out");}
     <p class="muted small">الباركود: <span id="itemBarcode" dir="ltr"></span></p>
     <label for="itemName">اسم الصنف</label>
     <input id="itemName" type="text" placeholder="مثال: لبن جهينة لتر">
-    <p id="lookupMsg" class="muted small"></p>
+    <p id="lookupMsg" class="lookup-msg" role="status"></p>
     <label>الحالة</label>
     <div class="status-row" id="statusRow">
       <button type="button" class="status-btn" data-status="expiry">قرب ينتهي</button>
@@ -138,6 +149,6 @@ catch(e){document.documentElement.classList.add("logged-out");}
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

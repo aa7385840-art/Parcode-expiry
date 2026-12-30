@@ -1,6 +1,6 @@
-/* Service Worker إصدار 5: تحديث إجباري — الشبكة أولًا من غير كاش HTTP، والكاش للشغل من غير نت بس */
-const CACHE = "barcode-expiry-v5";
-const FILES = ["./", "./index.html", "./style.css?v=5", "./app.js?v=5", "./manifest.webmanifest", "./icon.svg"];
+/* Service Worker إصدار 6: تحديث إجباري — الشبكة أولًا من غير كاش HTTP، والكاش للشغل من غير نت بس */
+const CACHE = "barcode-expiry-v6";
+const FILES = ["./", "./index.html", "./style.css?v=6", "./app.js?v=6", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

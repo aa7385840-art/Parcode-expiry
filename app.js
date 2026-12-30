@@ -1,6 +1,6 @@
 "use strict";
 /* صلاحيات الباركود — تطبيق مستقل: دخول برقم وباسورد، بيانات كل مستخدم لوحده على Supabase */
-const APP_VERSION = 5;
+const APP_VERSION = 6;
 const SUPABASE_URL = "https://xaimobycfzzhowyxghsf.supabase.co";
 const SUPABASE_KEY = "sb_publishable_M5wLODBQv0DFAvTIL3Ftrg_KH5P9MYr";
 const TABLE = "barcode_data";
@@ -370,52 +370,53 @@ async function fetchProductName(host,code){
     return nameFromProduct(data&&data.product);
   }finally{clearTimeout(timer);}
 }
-async function lookupProductName(barcode){
+function normalizeBarcode(code){
+  return String(code||"").replace(/[٠-٩]/g,c=>"٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/\D/g,"");
+}
+function setLookupMsg(text,kind){
   const msg=$("#lookupMsg");
+  msg.textContent=text||"";
+  msg.className="lookup-msg"+(kind?" "+kind:"");
+}
+/* الاسم اتلاقى: يظهر كبير في خانته، والعسكري يتنقل لوحده لخانة تاريخ اليوم */
+function applyFoundName(barcode,name){
+  const input=$("#itemName");
+  input.value=name;
+  input.classList.add("found");input.classList.remove("unknown");
+  DB.products[barcode]=name;saveLocalOnly();
+  setLookupMsg("اسم الصنف جه لوحده من الباركود ✓ اكتب التاريخ بس واحفظ.","ok");
+  setTimeout(()=>{const d=$("#expDay");d.focus();d.scrollIntoView({block:"center",behavior:"smooth"});},80);
+}
+function applyUnknownName(){
+  const input=$("#itemName");
+  input.classList.add("unknown");input.classList.remove("found");
+  setLookupMsg("المنتج ده مش معروف، اكتب اسمه مرة واحدة وهيتحفظ.","warn");
+  setTimeout(()=>input.focus(),80);
+}
+async function lookupProductName(barcode){
   const seq=++lookupSeq;
   if(!barcode||!/^\d{8,14}$/.test(barcode))return;
-  if(DB.products[barcode])return; /* معروف عند العسكري من قبل */
+  if(DB.products[barcode]){applyFoundName(barcode,DB.products[barcode]);return;}
   const seed=barcodeVariants(barcode).map(c=>SEED_PRODUCTS[c]).find(Boolean);
-  if(seed){
-    if(!$("#itemName").value.trim())$("#itemName").value=seed;
-    DB.products[barcode]=$("#itemName").value.trim()||seed;saveLocalOnly();
-    msg.textContent="لقينا الاسم من الباركود ✓ راجعه وعدّله لو عايز، واكتب التاريخ بإيدك.";
-    return;
-  }
-  /* القاعدة المحلية الكبيرة قبل أي بحث على النت */
-  msg.textContent="بدور على اسم المنتج…";
+  if(seed){applyFoundName(barcode,seed);return;}
+  /* القاعدة المحلية الكبيرة قبل أي بحث على النت — كله لوحده من غير أي زرار */
+  setLookupMsg("بدور على اسم المنتج…","");
   const local=await loadLocalProducts();
   if(seq!==lookupSeq)return;
   const localName=barcodeVariants(barcode).map(c=>local[c]).find(Boolean);
-  if(localName){
-    if(!$("#itemName").value.trim())$("#itemName").value=localName;
-    DB.products[barcode]=$("#itemName").value.trim()||localName;saveLocalOnly();
-    msg.textContent="لقينا الاسم من الباركود ✓ راجعه وعدّله لو عايز، واكتب التاريخ بإيدك.";
-    return;
-  }
-  if(!navigator.onLine){msg.textContent="مفيش نت، اكتب اسم الصنف مرة واحدة وهيتحفظ.";return;}
-  msg.textContent="بدور على اسم المنتج…";
+  if(localName){applyFoundName(barcode,localName);return;}
+  if(!navigator.onLine){applyUnknownName();return;}
   const hosts=["world.openfoodfacts.org","world.openbeautyfacts.org","world.openproductsfacts.org"];
-  try{
-    for(const host of hosts){
-      for(const code of barcodeVariants(barcode)){
-        if(seq!==lookupSeq)return;
-        let name="";
-        try{name=await fetchProductName(host,code);}catch(e){name="";}
-        if(seq!==lookupSeq)return;
-        if(name){
-          if(!$("#itemName").value.trim())$("#itemName").value=name;
-          DB.products[barcode]=$("#itemName").value.trim()||name;
-          saveLocalOnly();
-          msg.textContent="لقينا الاسم من الباركود ✓ راجعه وعدّله لو عايز، واكتب التاريخ بإيدك.";
-          return;
-        }
-      }
+  for(const host of hosts){
+    for(const code of barcodeVariants(barcode)){
+      if(seq!==lookupSeq)return;
+      let name="";
+      try{name=await fetchProductName(host,code);}catch(e){name="";}
+      if(seq!==lookupSeq)return;
+      if(name){applyFoundName(barcode,name);return;}
     }
-    if(seq===lookupSeq)msg.textContent="المنتج مش معروف، اكتب اسمه مرة واحدة وهيتحفظ.";
-  }catch(e){
-    if(seq===lookupSeq)msg.textContent="المنتج مش معروف، اكتب اسمه مرة واحدة وهيتحفظ.";
   }
+  if(seq===lookupSeq)applyUnknownName();
 }
 /* خانات التاريخ اليدوي: يوم / شهر / سنة */
 function fillDateBoxes(iso){
@@ -448,12 +449,18 @@ function openItemForm(barcode,editId){
   setStatus(it?it.status:"expiry");
   setQty(it?Number(it.qty)||1:1);
   $("#itemError").textContent="";
-  $("#lookupMsg").textContent=(!it&&formBarcode&&DB.products[formBarcode])
-    ?"الاسم ده محفوظ عندك من قبل ✓ اكتب التاريخ بإيدك.":"";
+  $("#itemName").classList.remove("found","unknown");
+  setLookupMsg("","");
   $("#saveNextBtn").hidden=!!it;
   $("#itemOverlay").hidden=false;
-  if(!it&&formBarcode&&!DB.products[formBarcode])lookupProductName(formBarcode);
-  if(!$("#itemName").value)setTimeout(()=>$("#itemName").focus(),80);
+  if(!it&&formBarcode){
+    /* بمجرد المسح/الكتابة: البحث والاسم والتوجيه للتاريخ كله لوحده */
+    lookupProductName(formBarcode);
+  }else if(it){
+    setTimeout(()=>$("#expDay").focus(),80);
+  }else{
+    setTimeout(()=>$("#itemName").focus(),80);
+  }
 }
 function closeItemForm(){$("#itemOverlay").hidden=true;lookupSeq++;}
 function saveItem(next){
@@ -496,9 +503,33 @@ function setupItemForm(){
       if(next&&el.value.length>=max)$(next).focus();
     });
   });
+  let manualTimer=null;
+  function closeManual(){clearTimeout(manualTimer);$("#manualOverlay").hidden=true;}
+  function submitManual(code){
+    code=normalizeBarcode(code);
+    if(code.length<8||code.length>14)return;
+    closeManual();
+    openItemForm(code);
+  }
   $("#manualBtn").addEventListener("click",()=>{
-    const code=prompt("اكتب رقم الباركود:");
-    if(code&&code.trim())openItemForm(code.trim());
+    const input=$("#manualBarcode");
+    input.value="";$("#manualMsg").textContent="";
+    $("#manualOverlay").hidden=false;
+    setTimeout(()=>input.focus(),80);
+  });
+  $("#manualCancel").addEventListener("click",closeManual);
+  $("#manualBarcode").addEventListener("input",()=>{
+    const input=$("#manualBarcode");
+    input.value=normalizeBarcode(input.value).slice(0,14);
+    const code=input.value;
+    clearTimeout(manualTimer);
+    $("#manualMsg").textContent=code.length>=8?"":"اكتب أرقام الباركود كاملة…";
+    /* 13 أو 14 رقم = اكتمل، يشتغل فورًا. 8 أو 12 رقم يستنى لحظة صغيرة لو لسه بيكتب */
+    if(code.length>=13)submitManual(code);
+    else if(code.length===8||code.length===12)manualTimer=setTimeout(()=>submitManual(code),900);
+  });
+  $("#manualBarcode").addEventListener("keydown",(e)=>{
+    if(e.key==="Enter")submitManual($("#manualBarcode").value);
   });
   $("#searchInput").addEventListener("input",render);
 }
@@ -516,7 +547,7 @@ function stopScan(){
 function onScanned(code){
   stopScan();
   if(navigator.vibrate)navigator.vibrate(120);
-  openItemForm(String(code).trim());
+  openItemForm(normalizeBarcode(code));
 }
 let zxingPromise=null;
 function loadZXing(){
