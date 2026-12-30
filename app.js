@@ -316,38 +316,98 @@ function setStatus(st){
   document.querySelectorAll(".status-btn").forEach(b=>
     b.classList.toggle("active",b.dataset.status===formStatus));
 }
-/* الباركود يجيب اسم المنتج من قاعدة بيانات مجانية (Open Food Facts) */
+/* الباركود يجيب اسم المنتج من قواعد بيانات مجانية (عائلة Open Food Facts) */
+const SEED_PRODUCTS={
+  "3017620422003":"نوتيلا Ferrero",
+  "5449000000996":"كوكاكولا 330 ml",
+  "6223000350065":"لبن جهينة كامل الدسم 1 لتر",
+  "6223000350027":"جهينة خالي الدسم 1.5 لتر",
+  "6221007032700":"سيريلاك Nestlé",
+  "6281007032261":"حليب مراعي كامل الدسم 1 لتر"
+};
+function barcodeVariants(code){
+  const out=[code];
+  if(/^0\d{12}$/.test(code))out.push(code.slice(1));      /* EAN-13 بصفر -> UPC-A */
+  if(/^\d{12}$/.test(code))out.push("0"+code);            /* UPC-A -> EAN-13 */
+  return out;
+}
+function nameFromProduct(prod){
+  if(!prod)return "";
+  let name=((prod.product_name_ar||"").trim()||(prod.product_name||"").trim()
+    ||(prod.generic_name_ar||"").trim()||(prod.generic_name||"").trim());
+  const brand=prod.brands?String(prod.brands).split(",")[0].trim():"";
+  if(!name&&brand)name=brand;
+  if(name&&brand&&brand.length<=25&&!/[\u0600-\u06FF]/.test(name)&&!name.toLowerCase().includes(brand.toLowerCase()))name=name+" "+brand;
+  const qty=(prod.quantity||"").trim();
+  if(name&&qty&&!name.includes(qty))name=name+" "+qty;
+  return name.trim();
+}
+async function fetchProductName(host,code){
+  const ctrl=new AbortController();
+  const timer=setTimeout(()=>ctrl.abort(),6000);
+  try{
+    const res=await fetch("https://"+host+"/api/v2/product/"+encodeURIComponent(code)
+      +".json?fields=product_name,product_name_ar,generic_name,generic_name_ar,brands,quantity",
+      {signal:ctrl.signal});
+    if(!res.ok)return "";
+    const data=await res.json();
+    return nameFromProduct(data&&data.product);
+  }finally{clearTimeout(timer);}
+}
 async function lookupProductName(barcode){
   const msg=$("#lookupMsg");
   const seq=++lookupSeq;
   if(!barcode||!/^\d{8,14}$/.test(barcode))return;
   if(DB.products[barcode])return; /* معروف عند العسكري من قبل */
-  if(!navigator.onLine){msg.textContent="مفيش نت، اكتب اسم الصنف بإيدك.";return;}
-  msg.textContent="بيدوّر على اسم المنتج من الباركود…";
-  try{
-    const ctrl=new AbortController();
-    const timer=setTimeout(()=>ctrl.abort(),7000);
-    const res=await fetch("https://world.openfoodfacts.org/api/v2/product/"
-      +encodeURIComponent(barcode)+".json?fields=product_name,product_name_ar,brands",
-      {signal:ctrl.signal});
-    clearTimeout(timer);
-    const data=await res.json();
-    if(seq!==lookupSeq)return; /* النموذج اتغير */
-    const prod=data&&data.product;
-    let name=prod&&((prod.product_name_ar||"").trim()||(prod.product_name||"").trim());
-    if(name){
-      const brand=prod.brands?String(prod.brands).split(",")[0].trim():"";
-      if(brand&&!name.toLowerCase().includes(brand.toLowerCase()))name=name+" "+brand;
-      if(!$("#itemName").value.trim())$("#itemName").value=name;
-      DB.products[barcode]=$("#itemName").value.trim()||name;
-      saveLocalOnly();
-      msg.textContent="لقينا الاسم من الباركود ✓ راجعه وعدّله لو عايز، واكتب التاريخ بإيدك.";
-    }else{
-      msg.textContent="الباركود مش معروف في قاعدة البيانات، اكتب اسم الصنف بإيدك وهنحفظه للمرة الجاية.";
-    }
-  }catch(e){
-    if(seq===lookupSeq)msg.textContent="ما قدرناش نجيب الاسم، اكتبه بإيدك وهنحفظه للمرة الجاية.";
+  const seed=barcodeVariants(barcode).map(c=>SEED_PRODUCTS[c]).find(Boolean);
+  if(seed){
+    if(!$("#itemName").value.trim())$("#itemName").value=seed;
+    DB.products[barcode]=$("#itemName").value.trim()||seed;saveLocalOnly();
+    msg.textContent="لقينا الاسم من الباركود ✓ راجعه وعدّله لو عايز، واكتب التاريخ بإيدك.";
+    return;
   }
+  if(!navigator.onLine){msg.textContent="مفيش نت، اكتب اسم الصنف مرة واحدة وهيتحفظ.";return;}
+  msg.textContent="بدور على اسم المنتج…";
+  const hosts=["world.openfoodfacts.org","world.openbeautyfacts.org","world.openproductsfacts.org"];
+  try{
+    for(const host of hosts){
+      for(const code of barcodeVariants(barcode)){
+        if(seq!==lookupSeq)return;
+        let name="";
+        try{name=await fetchProductName(host,code);}catch(e){name="";}
+        if(seq!==lookupSeq)return;
+        if(name){
+          if(!$("#itemName").value.trim())$("#itemName").value=name;
+          DB.products[barcode]=$("#itemName").value.trim()||name;
+          saveLocalOnly();
+          msg.textContent="لقينا الاسم من الباركود ✓ راجعه وعدّله لو عايز، واكتب التاريخ بإيدك.";
+          return;
+        }
+      }
+    }
+    if(seq===lookupSeq)msg.textContent="المنتج مش معروف، اكتب اسمه مرة واحدة وهيتحفظ.";
+  }catch(e){
+    if(seq===lookupSeq)msg.textContent="المنتج مش معروف، اكتب اسمه مرة واحدة وهيتحفظ.";
+  }
+}
+/* خانات التاريخ اليدوي: يوم / شهر / سنة */
+function fillDateBoxes(iso){
+  const p=String(iso||"").split("-");
+  $("#expDay").value=p.length===3?String(Number(p[2])):"";
+  $("#expMonth").value=p.length===3?String(Number(p[1])):"";
+  $("#expYear").value=p.length===3?p[0]:"";
+}
+function readDateBoxes(){
+  const d=$("#expDay").value.trim(),m=$("#expMonth").value.trim(),y=$("#expYear").value.trim();
+  if(!d&&!m&&!y)return {iso:""};
+  const day=Number(d),month=Number(m),year=Number(y);
+  const nowY=new Date().getFullYear();
+  if(!d||!m||!y||!(day>=1&&day<=31)||!(month>=1&&month<=12)||!(year>=nowY-2&&year<=nowY+15))
+    return {error:"التاريخ غلط، راجع اليوم والشهر والسنة."};
+  const dt=new Date(year,month-1,day);
+  if(dt.getFullYear()!==year||dt.getMonth()!==month-1||dt.getDate()!==day)
+    return {error:"التاريخ ده مش موجود، راجع اليوم والشهر."};
+  return {iso:year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0")};
 }
 function openItemForm(barcode,editId){
   editingId=editId||null;
@@ -357,7 +417,7 @@ function openItemForm(barcode,editId){
   $("#itemBarcode").textContent=formBarcode||"من غير باركود";
   $("#itemName").value=it?it.name:((formBarcode&&DB.products[formBarcode])||"");
   $("#itemNote").value=it?(it.note||""):"";
-  $("#itemExpiry").value=it?(it.expiry||""):"";
+  fillDateBoxes(it?(it.expiry||""):"");
   setStatus(it?it.status:"expiry");
   setQty(it?Number(it.qty)||1:1);
   $("#itemError").textContent="";
@@ -371,10 +431,12 @@ function openItemForm(barcode,editId){
 function closeItemForm(){$("#itemOverlay").hidden=true;lookupSeq++;}
 function saveItem(next){
   const name=$("#itemName").value.trim();
-  const expiry=$("#itemExpiry").value;
+  const dateRead=readDateBoxes();
+  if(dateRead.error){$("#itemError").textContent=dateRead.error;return false;}
+  const expiry=dateRead.iso;
   const note=$("#itemNote").value.trim();
   if(!name){$("#itemError").textContent="اكتب اسم الصنف.";return false;}
-  if(!expiry&&formStatus!=="problem"){$("#itemError").textContent="اكتب تاريخ الانتهاء بإيدك.";return false;}
+  if(!expiry&&formStatus!=="problem"){$("#itemError").textContent="اكتب تاريخ الانتهاء: اليوم والشهر والسنة.";return false;}
   if(formBarcode)DB.products[formBarcode]=name;
   if(editingId){
     const it=DB.items.find(i=>i.id===editingId);
@@ -394,11 +456,19 @@ function setupItemForm(){
   document.querySelectorAll(".status-btn").forEach(b=>
     b.addEventListener("click",()=>setStatus(b.dataset.status)));
   document.querySelectorAll(".chip[data-days]").forEach(c=>c.addEventListener("click",()=>{
-    $("#itemExpiry").value=addDaysStr(Number(c.dataset.days));
+    fillDateBoxes(addDaysStr(Number(c.dataset.days)));
   }));
   $("#saveBtn").addEventListener("click",()=>saveItem(false));
   $("#saveNextBtn").addEventListener("click",()=>saveItem(true));
   $("#itemCancel").addEventListener("click",closeItemForm);
+  const dateBoxes=[["#expDay",2,"#expMonth"],["#expMonth",2,"#expYear"],["#expYear",4,null]];
+  dateBoxes.forEach(([sel,max,next])=>{
+    $(sel).addEventListener("input",()=>{
+      const el=$(sel);
+      el.value=el.value.replace(/[٠-٩]/g,c=>"٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/\D/g,"").slice(0,max);
+      if(next&&el.value.length>=max)$(next).focus();
+    });
+  });
   $("#manualBtn").addEventListener("click",()=>{
     const code=prompt("اكتب رقم الباركود:");
     if(code&&code.trim())openItemForm(code.trim());

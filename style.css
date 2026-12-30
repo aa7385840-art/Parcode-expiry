@@ -72,3 +72,9 @@ main{max-width:560px;margin:0 auto;padding:18px 14px 40px}
 .status-row{display:flex;gap:8px;margin:4px 0 12px}
 .status-btn{flex:1;padding:14px 6px;border-radius:14px;border:2px solid #c9d6cd;background:#fff;font-size:17px;font-weight:700;cursor:pointer;font-family:inherit}
 .status-btn.active{background:#0e7a5f;border-color:#0e7a5f;color:#fff}
+.date-row{display:flex;align-items:flex-start;gap:8px;margin:4px 0 12px}
+.date-cell{flex:1;text-align:center}
+.date-cell.year{flex:1.5}
+.date-cell input{text-align:center;font-size:28px;font-weight:800;padding:14px 4px;margin:0}
+.date-cell span{display:block;font-size:15px;font-weight:700;color:#5a6b61;margin-top:4px}
+.date-sep{font-size:28px;font-weight:800;color:#5a6b61;padding-top:14px}

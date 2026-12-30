@@ -108,8 +108,14 @@ catch(e){document.documentElement.classList.add("logged-out");}
     </div>
     <label for="itemNote">المشكلة إيه؟ (اختياري)</label>
     <input id="itemNote" type="text" placeholder="مثال: العبوة مخبوطة / الريحة متغيرة">
-    <label for="itemExpiry">هينتهي إمتى؟ اكتب التاريخ بإيدك</label>
-    <input id="itemExpiry" type="date">
+    <label>هينتهي إمتى؟ اكتب التاريخ بإيدك</label>
+    <div class="date-row" dir="ltr">
+      <div class="date-cell"><input id="expDay" type="text" inputmode="numeric" autocomplete="off" maxlength="2" placeholder="يوم"><span>اليوم</span></div>
+      <div class="date-sep">/</div>
+      <div class="date-cell"><input id="expMonth" type="text" inputmode="numeric" autocomplete="off" maxlength="2" placeholder="شهر"><span>الشهر</span></div>
+      <div class="date-sep">/</div>
+      <div class="date-cell year"><input id="expYear" type="text" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="سنة"><span>السنة</span></div>
+    </div>
     <div class="quick-row">
       <button type="button" class="chip" data-days="1">بكرة</button>
       <button type="button" class="chip" data-days="7">بعد أسبوع</button>
